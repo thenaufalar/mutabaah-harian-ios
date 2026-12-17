@@ -1,0 +1,73 @@
+name: Build Mutabaah Harian iOS IPA
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+
+jobs:
+  build-ios:
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Run unit tests on iOS Simulator
+        run: |
+          SIM_UDID=$(python3 -c '
+          import json, subprocess
+          data = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"]))
+          for runtime, devs in sorted(data["devices"].items(), reverse=True):
+              if "iOS" in runtime:
+                  for d in devs:
+                      if d.get("isAvailable") and "iPhone" in d.get("name", ""):
+                          print(d["udid"])
+                          raise SystemExit(0)
+          raise SystemExit(1)
+          ')
+          echo "Using Simulator UDID: $SIM_UDID"
+          xcodebuild test \
+            -project MutabaahHarian.xcodeproj \
+            -scheme MutabaahHarian \
+            -destination "id=$SIM_UDID" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO
+
+      - name: Build unsigned Release iOS app
+        run: |
+          xcodebuild build \
+            -project MutabaahHarian.xcodeproj \
+            -scheme MutabaahHarian \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY=""
+
+      - name: Package IPA with Widget Extension
+        run: |
+          APP_PATH="build/Build/Products/Release-iphoneos/MutabaahHarian.app"
+          test -d "$APP_PATH"
+          test -d "$APP_PATH/PlugIns/MutabaahWidgetExtension.appex"
+          rm -rf Payload MutabaahHarian-iOS.ipa
+          mkdir -p Payload
+          cp -R "$APP_PATH" Payload/
+          zip -qry MutabaahHarian-iOS.ipa Payload
+          ls -lh MutabaahHarian-iOS.ipa
+
+      - name: Upload iOS IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MutabaahHarian-iOS-IPA
+          path: MutabaahHarian-iOS.ipa
+          if-no-files-found: error
