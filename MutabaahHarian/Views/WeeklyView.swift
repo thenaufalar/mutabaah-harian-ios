@@ -252,7 +252,7 @@ struct PeriodSelectorBar: View {
     let subtitle: String
     let title: String
     let canGoNext: Bool
-    let onPrevious: () -> Unit
+    let onPrevious: () -> Void
     let onNext: () -> Void
 
     var body: some View {

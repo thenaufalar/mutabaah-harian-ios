@@ -336,7 +336,7 @@ struct DailyView: View {
 private struct HabitChecklistRow: View {
     let habit: HabitType
     let isDone: Bool
-    let onToggle: () -> Unit
+    let onToggle: () -> Void
 
     var body: some View {
         Button(action: onToggle) {
