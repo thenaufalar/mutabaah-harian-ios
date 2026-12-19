@@ -527,7 +527,8 @@ private struct YearlyBarCell: View {
                     if !bucket.isFuture {
                         RoundedRectangle(cornerRadius: 5)
                             .fill(barColor)
-                            .frame(maxWidth: .infinity, height: max(3, geo.size.height * barFraction))
+                            .frame(maxWidth: .infinity)
+                            .frame(height: max(3, geo.size.height * barFraction))
                     }
                 }
             }
