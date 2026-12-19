@@ -73,7 +73,7 @@ jobs:
       - name: Package both IPAs
         run: |
           WIDGET_APP="build-widget/Build/Products/Release-iphoneos/MutabaahHarian.app"
-          SIDELOAD_APP="build-sideload/Build/Products/Release-iphoneos/MutabaahHarian.app"
+          SIDELOAD_APP="build-sideload/Build/Products/Release-iphoneos/MutabaahHarianSideload.app"
           test -d "$WIDGET_APP"
           test -d "$WIDGET_APP/PlugIns/MutabaahWidgetExtension.appex"
           test -d "$SIDELOAD_APP"
