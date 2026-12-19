@@ -15,20 +15,20 @@ struct ContentView: View {
             .tag(MutabaahTab.daily)
 
             NavigationStack {
-                WeeklyView(viewModel: viewModel)
+                ReportView(viewModel: viewModel)
             }
             .tabItem {
-                Label("Mingguan", systemImage: "chart.bar.fill")
+                Label("Rapot", systemImage: "chart.bar.fill")
             }
-            .tag(MutabaahTab.weekly)
+            .tag(MutabaahTab.report)
 
             NavigationStack {
-                MonthlyView(viewModel: viewModel)
+                ManageHabitsView(viewModel: viewModel)
             }
             .tabItem {
-                Label("Bulanan", systemImage: "calendar")
+                Label("Amalan", systemImage: "checklist")
             }
-            .tag(MutabaahTab.monthly)
+            .tag(MutabaahTab.habits)
         }
         .tint(MutabaahPalette.emeraldPrimary)
         .onChange(of: scenePhase) { _, phase in

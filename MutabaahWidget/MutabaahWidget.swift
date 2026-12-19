@@ -9,36 +9,27 @@ struct MutabaahWidgetEntry: TimelineEntry {
 
 struct MutabaahTimelineProvider: TimelineProvider {
     func placeholder(in context: Context) -> MutabaahWidgetEntry {
-        MutabaahWidgetEntry(
+        let habits = defaultHabits()
+        return MutabaahWidgetEntry(
             date: Date(),
             record: DailyMutabaah(
                 dateKey: MutabaahDate.dateKey(from: Date()),
-                tahajud: true,
-                matsurotPagi: true,
-                sedekahSubuh: false,
-                dhuha: true,
-                matsurotPetang: false,
-                ngajiPages: 12
+                habits: habits,
+                values: ["tahajud": 1, "matsurot_pagi": 1, "dhuha": 1, "ngaji": 12]
             )
         )
     }
 
     func getSnapshot(in context: Context, completion: @escaping (MutabaahWidgetEntry) -> Void) {
         let now = Date()
-        let entry = MutabaahWidgetEntry(
-            date: now,
-            record: MutabaahStore.shared.entry(for: now)
-        )
-        completion(entry)
+        completion(MutabaahWidgetEntry(date: now, record: MutabaahStore.shared.entry(for: now)))
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<MutabaahWidgetEntry>) -> Void) {
         let now = Date()
-        let record = MutabaahStore.shared.entry(for: now)
-        let entry = MutabaahWidgetEntry(date: now, record: record)
+        let entry = MutabaahWidgetEntry(date: now, record: MutabaahStore.shared.entry(for: now))
         let nextMidnight = MutabaahDate.addingDays(1, to: MutabaahDate.startOfDay(now))
-        let timeline = Timeline(entries: [entry], policy: .after(nextMidnight))
-        completion(timeline)
+        completion(Timeline(entries: [entry], policy: .after(nextMidnight)))
     }
 }
 
@@ -50,7 +41,7 @@ struct MutabaahHomeWidget: Widget {
             MutabaahWidgetEntryView(entry: entry)
         }
         .configurationDisplayName("Mutabaah Harian")
-        .description("Centang amalan harian dan pantau progress ngaji langsung dari layar depan iPhone.")
+        .description("Centang amalan kustom dan pantau progress langsung dari layar depan iPhone.")
         .supportedFamilies([.systemMedium, .systemLarge])
     }
 }
@@ -58,6 +49,14 @@ struct MutabaahHomeWidget: Widget {
 struct MutabaahWidgetEntryView: View {
     @Environment(\.widgetFamily) private var family
     let entry: MutabaahWidgetEntry
+
+    private var checkboxHabits: [HabitItem] {
+        Array(entry.record.habits.filter { $0.type == .checkbox }.prefix(5))
+    }
+
+    private var firstCounterHabit: HabitItem? {
+        entry.record.habits.first(where: { $0.type == .counter })
+    }
 
     var body: some View {
         Group {
@@ -73,14 +72,15 @@ struct MutabaahWidgetEntryView: View {
     // MARK: - Medium Widget (4x2)
 
     private var mediumBody: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        let checks = checkboxHabits
+        return VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .center, spacing: 6) {
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Mutabaah Harian")
                         .font(.system(size: 13, weight: .bold))
                         .foregroundStyle(MutabaahPalette.inkPrimary)
                         .lineLimit(1)
-                    Text("\(MutabaahDate.formatShortWidgetDate(entry.date)) • \(entry.record.completedCount)/\(TOTAL_DAILY_ITEMS) tuntas")
+                    Text("\(MutabaahDate.formatShortWidgetDate(entry.date)) • \(entry.record.completedCount)/\(entry.record.totalItems) tuntas")
                         .font(.system(size: 10, weight: .medium))
                         .foregroundStyle(MutabaahPalette.inkMuted)
                         .lineLimit(1)
@@ -97,49 +97,71 @@ struct MutabaahWidgetEntryView: View {
             WidgetProgressBar(fraction: entry.record.progressFraction, height: 5)
 
             VStack(spacing: 5) {
-                HStack(spacing: 6) {
-                    WidgetCompactHabitChip(habit: .tahajud, isDone: entry.record.tahajud)
-                    WidgetCompactHabitChip(habit: .matsurotPagi, isDone: entry.record.matsurotPagi)
+                if checks.count > 0 {
+                    HStack(spacing: 6) {
+                        WidgetCompactHabitChip(habit: checks[0], isDone: entry.record.isDone(checks[0]))
+                        if checks.count > 1 {
+                            WidgetCompactHabitChip(habit: checks[1], isDone: entry.record.isDone(checks[1]))
+                        } else {
+                            Color.clear.frame(maxWidth: .infinity, minHeight: 28, maxHeight: 28)
+                        }
+                    }
+                }
+                if checks.count > 2 {
+                    HStack(spacing: 6) {
+                        WidgetCompactHabitChip(habit: checks[2], isDone: entry.record.isDone(checks[2]))
+                        if checks.count > 3 {
+                            WidgetCompactHabitChip(habit: checks[3], isDone: entry.record.isDone(checks[3]))
+                        } else {
+                            Color.clear.frame(maxWidth: .infinity, minHeight: 28, maxHeight: 28)
+                        }
+                    }
                 }
                 HStack(spacing: 6) {
-                    WidgetCompactHabitChip(habit: .sedekahSubuh, isDone: entry.record.sedekahSubuh)
-                    WidgetCompactHabitChip(habit: .dhuha, isDone: entry.record.dhuha)
-                }
-                HStack(spacing: 6) {
-                    WidgetCompactHabitChip(habit: .matsurotPetang, isDone: entry.record.matsurotPetang)
-                    mediumNgajiChip
+                    if checks.count > 4 {
+                        WidgetCompactHabitChip(habit: checks[4], isDone: entry.record.isDone(checks[4]))
+                    } else {
+                        Spacer(minLength: 0)
+                    }
+                    if let counter = firstCounterHabit {
+                        mediumCounterChip(habit: counter)
+                    }
                 }
             }
         }
         .padding(.vertical, 2)
     }
 
-    private var mediumNgajiChip: some View {
-        let pages = entry.record.safeNgajiPages
-        let isDone = entry.record.isNgajiDone
+    private func mediumCounterChip(habit: HabitItem) -> some View {
+        let val = entry.record.value(for: habit.id)
+        let target = habit.safeTarget
+        let isDone = entry.record.isDone(habit)
+        let step = target >= 50 ? 10 : 1
+
         return HStack(spacing: 4) {
             VStack(alignment: .leading, spacing: 0) {
-                Text("Ngaji")
+                Text(habit.name)
                     .font(.system(size: 9, weight: .semibold))
                     .foregroundStyle(MutabaahPalette.inkMuted)
-                Text("\(pages)/\(NGAJI_TARGET_PAGES)")
+                    .lineLimit(1)
+                Text("\(val)/\(target)")
                     .font(.system(size: 11, weight: .bold))
                     .foregroundStyle(isDone ? MutabaahPalette.emeraldPrimary : MutabaahPalette.inkPrimary)
                     .lineLimit(1)
             }
             Spacer(minLength: 2)
-            Button(intent: AdjustNgajiIntent(delta: -1)) {
-                Text("-1")
-                    .font(.system(size: 10, weight: .bold))
+            Button(intent: AdjustCounterIntent(habitId: habit.id, delta: -step)) {
+                Text("-\(step)")
+                    .font(.system(size: 9.5, weight: .bold))
                     .foregroundStyle(MutabaahPalette.inkPrimary)
                     .frame(width: 24, height: 22)
                     .background(MutabaahPalette.cardBg, in: RoundedRectangle(cornerRadius: 6))
             }
             .buttonStyle(.plain)
 
-            Button(intent: AdjustNgajiIntent(delta: 1)) {
-                Text("+1")
-                    .font(.system(size: 10, weight: .bold))
+            Button(intent: AdjustCounterIntent(habitId: habit.id, delta: step)) {
+                Text("+\(step)")
+                    .font(.system(size: 9.5, weight: .bold))
                     .foregroundStyle(.white)
                     .frame(width: 24, height: 22)
                     .background(MutabaahPalette.emeraldPrimary, in: RoundedRectangle(cornerRadius: 6))
@@ -163,7 +185,7 @@ struct MutabaahWidgetEntryView: View {
                     Text("Mutabaah Harian")
                         .font(.system(size: 16, weight: .bold))
                         .foregroundStyle(MutabaahPalette.inkPrimary)
-                    Text("\(MutabaahDate.formatFullIndonesianDate(entry.date))")
+                    Text(MutabaahDate.formatFullIndonesianDate(entry.date))
                         .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(MutabaahPalette.inkMuted)
                 }
@@ -175,7 +197,7 @@ struct MutabaahWidgetEntryView: View {
                         .padding(.horizontal, 10)
                         .padding(.vertical, 4)
                         .background(MutabaahPalette.emeraldPrimary, in: Capsule())
-                    Text("\(entry.record.completedCount)/\(TOTAL_DAILY_ITEMS) amalan")
+                    Text("\(entry.record.completedCount)/\(entry.record.totalItems) amalan")
                         .font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(MutabaahPalette.inkMuted)
                 }
@@ -184,38 +206,47 @@ struct MutabaahWidgetEntryView: View {
             WidgetProgressBar(fraction: entry.record.progressFraction, height: 7)
 
             VStack(spacing: 6) {
-                ForEach(HabitType.allCases) { habit in
+                ForEach(checkboxHabits) { habit in
                     WidgetLargeHabitRow(habit: habit, isDone: entry.record.isDone(habit))
                 }
             }
 
-            largeNgajiCard
+            if let counter = firstCounterHabit {
+                largeCounterCard(habit: counter)
+            }
         }
         .padding(.vertical, 2)
     }
 
-    private var largeNgajiCard: some View {
-        let pages = entry.record.safeNgajiPages
-        let isDone = entry.record.isNgajiDone
+    private func largeCounterCard(habit: HabitItem) -> some View {
+        let val = entry.record.value(for: habit.id)
+        let target = habit.safeTarget
+        let isDone = entry.record.isDone(habit)
+        let unitSuffix = habit.displayUnit.isEmpty ? "" : " \(habit.displayUnit)"
+        let mStep = target >= 50 ? -10 : -1
+        let p1Step = target >= 50 ? 10 : 1
+        let p2Step = target >= 50 ? 25 : 2
+
         return VStack(spacing: 6) {
             HStack(spacing: 8) {
-                Image(systemName: "book.closed.fill")
+                Image(systemName: habit.sfSymbol)
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(MutabaahPalette.emeraldPrimary)
-                Text("Ngaji Al-Qur'an")
+                Text(habit.name)
                     .font(.system(size: 13, weight: .bold))
                     .foregroundStyle(MutabaahPalette.inkPrimary)
+                    .lineLimit(1)
                 Spacer()
-                Text(isDone ? "\(pages)/\(NGAJI_TARGET_PAGES) hal ✓" : "\(pages)/\(NGAJI_TARGET_PAGES) hal")
+                Text(isDone ? "\(val)/\(target)\(unitSuffix) ✓" : "\(val)/\(target)\(unitSuffix)")
                     .font(.system(size: 12, weight: .bold))
                     .foregroundStyle(isDone ? MutabaahPalette.emeraldPrimary : MutabaahPalette.goldAccent)
             }
 
-            WidgetProgressBar(fraction: entry.record.ngajiFraction, height: 5)
+            WidgetProgressBar(fraction: entry.record.fraction(for: habit), height: 5)
 
             HStack(spacing: 6) {
-                Button(intent: AdjustNgajiIntent(delta: -1)) {
-                    Text("-1")
+                Button(intent: AdjustCounterIntent(habitId: habit.id, delta: mStep)) {
+                    Text("\(mStep)")
                         .font(.system(size: 12, weight: .bold))
                         .foregroundStyle(MutabaahPalette.inkPrimary)
                         .frame(maxWidth: .infinity, minHeight: 26)
@@ -223,8 +254,8 @@ struct MutabaahWidgetEntryView: View {
                 }
                 .buttonStyle(.plain)
 
-                Button(intent: AdjustNgajiIntent(delta: 1)) {
-                    Text("+1")
+                Button(intent: AdjustCounterIntent(habitId: habit.id, delta: p1Step)) {
+                    Text("+\(p1Step)")
                         .font(.system(size: 12, weight: .bold))
                         .foregroundStyle(.white)
                         .frame(maxWidth: .infinity, minHeight: 26)
@@ -232,8 +263,8 @@ struct MutabaahWidgetEntryView: View {
                 }
                 .buttonStyle(.plain)
 
-                Button(intent: AdjustNgajiIntent(delta: 2)) {
-                    Text("+2")
+                Button(intent: AdjustCounterIntent(habitId: habit.id, delta: p2Step)) {
+                    Text("+\(p2Step)")
                         .font(.system(size: 12, weight: .bold))
                         .foregroundStyle(.white)
                         .frame(maxWidth: .infinity, minHeight: 26)
@@ -251,16 +282,16 @@ struct MutabaahWidgetEntryView: View {
 }
 
 private struct WidgetCompactHabitChip: View {
-    let habit: HabitType
+    let habit: HabitItem
     let isDone: Bool
 
     var body: some View {
-        Button(intent: ToggleHabitIntent(habit: habit)) {
+        Button(intent: ToggleHabitIntent(habitId: habit.id)) {
             HStack(spacing: 5) {
                 Image(systemName: isDone ? "checkmark.circle.fill" : "circle")
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(isDone ? MutabaahPalette.emeraldPrimary : MutabaahPalette.inkMuted)
-                Text(habit.shortLabel)
+                Text(habit.name)
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(isDone ? MutabaahPalette.doneText : MutabaahPalette.inkPrimary)
                     .lineLimit(1)
@@ -278,17 +309,17 @@ private struct WidgetCompactHabitChip: View {
 }
 
 private struct WidgetLargeHabitRow: View {
-    let habit: HabitType
+    let habit: HabitItem
     let isDone: Bool
 
     var body: some View {
-        Button(intent: ToggleHabitIntent(habit: habit)) {
+        Button(intent: ToggleHabitIntent(habitId: habit.id)) {
             HStack(spacing: 8) {
                 Image(systemName: habit.sfSymbol)
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(isDone ? MutabaahPalette.emeraldPrimary : MutabaahPalette.inkMuted)
                     .frame(width: 18)
-                Text(habit.label)
+                Text(habit.name)
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(MutabaahPalette.inkPrimary)
                     .lineLimit(1)

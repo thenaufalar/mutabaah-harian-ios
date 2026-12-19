@@ -155,6 +155,11 @@ public enum MutabaahDate {
         "\(monthFullName(yearMonth.month)) \(yearMonth.year)"
     }
 
+    /// Example: "Tahun 2026"
+    public static func formatYearLabel(_ year: Int) -> String {
+        "Tahun \(year)"
+    }
+
     /// Example: "1.5 juz"
     public static func formatJuzEstimate(_ pages: Int) -> String {
         let juz = Double(max(0, pages)) / 20.0

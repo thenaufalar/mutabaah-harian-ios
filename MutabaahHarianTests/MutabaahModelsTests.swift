@@ -3,121 +3,143 @@ import XCTest
 
 final class MutabaahModelsTests: XCTestCase {
 
-    func testDailyProgressCountsPartialAndFullNgajiAccurately() {
-        let key = "2026-12-18"
-        let empty = DailyMutabaah.empty(dateKey: key)
+    func testDailyProgressCountsDynamicCheckboxAndCounterHabits() {
+        let key = "2026-12-19"
+        let habits = [
+            HabitItem(id: "h1", name: "Rawatib", type: .checkbox),
+            HabitItem(id: "h2", name: "Dhuha", type: .checkbox),
+            HabitItem(id: "h3", name: "Istighfar", type: .counter, targetValue: 100, unit: "kali")
+        ]
+        let empty = DailyMutabaah.empty(dateKey: key, habits: habits)
         XCTAssertEqual(empty.completedCount, 0)
         XCTAssertEqual(empty.progressPercent, 0)
         XCTAssertFalse(empty.isAllCompleted)
 
-        // 3 boolean habits + 10/20 ngaji pages = (3 + 0.5) / 6 = 58.33% -> 58%
         let partial = empty
-            .toggling(.tahajud)
-            .toggling(.matsurotPagi)
-            .toggling(.dhuha)
-            .withNgajiPages(10)
-        XCTAssertEqual(partial.completedCount, 3)
-        XCTAssertFalse(partial.isNgajiDone)
-        XCTAssertEqual(partial.progressPercent, 58)
+            .toggling(habits[0])
+            .withValue(50, for: "h3")
+        XCTAssertEqual(partial.completedCount, 1)
+        XCTAssertFalse(partial.isDone(habits[2]))
+        XCTAssertEqual(partial.progressPercent, 50)
 
-        // Exceeding 20 pages caps progress at 100% and marks ngaji done
         let full = partial
-            .toggling(.sedekahSubuh)
-            .toggling(.matsurotPetang)
-            .withNgajiPages(25)
-        XCTAssertTrue(full.isNgajiDone)
-        XCTAssertEqual(full.completedCount, 6)
+            .toggling(habits[1])
+            .withValue(140, for: "h3")
+        XCTAssertTrue(full.isDone(habits[2]))
+        XCTAssertEqual(full.completedCount, 3)
         XCTAssertTrue(full.isAllCompleted)
         XCTAssertEqual(full.progressPercent, 100)
+
+        let noHabits = DailyMutabaah.empty(dateKey: key, habits: [])
+        XCTAssertEqual(noHabits.progressPercent, 0)
+        XCTAssertFalse(noHabits.isAllCompleted)
     }
 
-    func testNgajiPagesClampAtZero() {
-        let entry = DailyMutabaah.empty(dateKey: "2026-12-18").withNgajiPages(-5)
-        XCTAssertEqual(entry.safeNgajiPages, 0)
+    func testCounterValuesClampAtZero() {
+        let entry = DailyMutabaah.empty(dateKey: "2026-12-19", habits: defaultHabits())
+            .withValue(-5, for: "ngaji")
+        XCTAssertEqual(entry.value(for: "ngaji"), 0)
     }
 
     func testStreakCountsConsecutiveCompletedDays() throws {
-        let today = try XCTUnwrap(MutabaahDate.date(fromKey: "2026-12-18"))
-        let pastKeys: Set<String> = ["2026-12-17", "2026-12-16", "2026-12-15"]
+        let today = try XCTUnwrap(MutabaahDate.date(fromKey: "2026-12-19"))
+        let pastKeys: Set<String> = ["2026-12-18", "2026-12-17", "2026-12-16"]
         XCTAssertEqual(calculateCurrentStreak(completedDateKeys: pastKeys, today: today), 3)
 
         var withToday = pastKeys
-        withToday.insert("2026-12-18")
+        withToday.insert("2026-12-19")
         XCTAssertEqual(calculateCurrentStreak(completedDateKeys: withToday, today: today), 4)
 
-        let broken: Set<String> = ["2026-12-16", "2026-12-15"]
+        let broken: Set<String> = ["2026-12-17", "2026-12-16"]
         XCTAssertEqual(calculateCurrentStreak(completedDateKeys: broken, today: today), 0)
     }
 
-    func testWeeklySummaryAggregatesElapsedDaysAndNgajiPages() throws {
+    func testWeeklySummaryAggregatesCounterAndPreviousDelta() throws {
+        let habits = [
+            HabitItem(id: "subuh", name: "Subuh Berjamaah", type: .checkbox),
+            HabitItem(id: "ngaji", name: "Ngaji", type: .counter, targetValue: 20, unit: "hal")
+        ]
         let today = try XCTUnwrap(MutabaahDate.date(fromKey: "2026-12-17")) // Thursday
         let weekStart = MutabaahDate.startOfWeek(today)
         XCTAssertEqual(MutabaahDate.dateKey(from: weekStart), "2026-12-14")
 
-        let mondayKey = MutabaahDate.dateKey(from: weekStart)
-        let tuesdayKey = MutabaahDate.dateKey(from: MutabaahDate.addingDays(1, to: weekStart))
+        let monKey = MutabaahDate.dateKey(from: weekStart)
+        let tueKey = MutabaahDate.dateKey(from: MutabaahDate.addingDays(1, to: weekStart))
+        let prevKey = MutabaahDate.dateKey(from: MutabaahDate.addingWeeks(-1, to: weekStart))
 
-        let monday = DailyMutabaah(
-            dateKey: mondayKey,
-            tahajud: true,
-            matsurotPagi: true,
-            sedekahSubuh: true,
-            dhuha: true,
-            matsurotPetang: true,
-            ngajiPages: NGAJI_TARGET_PAGES
-        )
-        let tuesday = DailyMutabaah(
-            dateKey: tuesdayKey,
-            tahajud: true,
-            ngajiPages: 10
-        )
+        let entries: [String: DailyMutabaah] = [
+            monKey: DailyMutabaah(dateKey: monKey, habits: habits, values: ["subuh": 1, "ngaji": 20]),
+            tueKey: DailyMutabaah(dateKey: tueKey, habits: habits, values: ["subuh": 1, "ngaji": 10]),
+            prevKey: DailyMutabaah(dateKey: prevKey, habits: habits, values: ["subuh": 1, "ngaji": 20])
+        ]
 
         let summary = buildWeeklySummary(
             weekStart: weekStart,
-            entriesByKey: [mondayKey: monday, tuesdayKey: tuesday],
-            today: today
+            entriesByKey: entries,
+            habits: habits,
+            today: today,
+            previousEntriesByKey: entries
         )
 
         XCTAssertEqual(summary.days.count, 7)
+        XCTAssertEqual(summary.elapsedDaysCount, 4)
         XCTAssertEqual(summary.perfectDays, 1)
-        XCTAssertEqual(summary.totalNgajiPages, 30)
-        XCTAssertEqual(summary.habitStats.count, 6)
+        XCTAssertEqual(summary.totalCheckoffs, 3)
+        XCTAssertEqual(summary.counterStats.first?.totalValue, 30)
+        XCTAssertEqual(summary.previousAveragePercent, 14)
     }
 
-    func testMonthlySummaryCalculatesBestStreakAndHabitStats() throws {
-        let month = YearMonthValue(year: 2026, month: 12)
-        let today = try XCTUnwrap(MutabaahDate.date(fromKey: "2026-12-05"))
-
+    func testYearlySummaryComputesBucketsQuartersAndBestMonth() throws {
+        let habits = [
+            HabitItem(id: "tahajud", name: "Tahajud", type: .checkbox),
+            HabitItem(id: "ngaji", name: "Ngaji", type: .counter, targetValue: 10, unit: "hal")
+        ]
+        let today = try XCTUnwrap(MutabaahDate.date(fromKey: "2026-04-15"))
+        let full = ["tahajud": 1, "ngaji": 10]
         var entries: [String: DailyMutabaah] = [:]
-        for day in 1...3 {
-            let key = String(format: "2026-12-%02d", day)
-            entries[key] = DailyMutabaah(
-                dateKey: key,
-                tahajud: true,
-                matsurotPagi: true,
-                sedekahSubuh: true,
-                dhuha: true,
-                matsurotPetang: true,
-                ngajiPages: 20
-            )
-        }
 
-        let summary = buildMonthlySummary(yearMonth: month, entriesByKey: entries, today: today)
-        XCTAssertEqual(summary.days.count, 31)
-        XCTAssertEqual(summary.elapsedDaysCount, 5)
-        XCTAssertEqual(summary.perfectDays, 3)
-        XCTAssertEqual(summary.bestStreakInMonth, 3)
-        XCTAssertEqual(summary.totalNgajiPages, 60)
-        XCTAssertEqual(summary.averagePercent, 60)
+        for day in 1...28 {
+            let k = String(format: "2026-02-%02d", day)
+            entries[k] = DailyMutabaah(dateKey: k, habits: habits, values: full)
+        }
+        for day in 1...5 {
+            let k = String(format: "2026-03-%02d", day)
+            entries[k] = DailyMutabaah(dateKey: k, habits: habits, values: full)
+        }
+        entries["2025-01-01"] = DailyMutabaah(dateKey: "2025-01-01", habits: habits, values: full)
+
+        let summary = buildYearlySummary(
+            year: 2026,
+            entriesByKey: entries,
+            habits: habits,
+            today: today,
+            previousEntriesByKey: entries
+        )
+
+        XCTAssertEqual(summary.monthlyBuckets.count, 12)
+        XCTAssertEqual(summary.quarterStats.count, 4)
+        XCTAssertEqual(summary.perfectDays, 33)
+        XCTAssertEqual(summary.bestStreakInYear, 33)
+        XCTAssertEqual(summary.bestMonth?.yearMonth, YearMonthValue(year: 2026, month: 2))
+        XCTAssertTrue(summary.quarterStats[2].isFuture)
+        XCTAssertFalse(summary.quarterStats[0].isFuture)
+        XCTAssertEqual(summary.counterStats.first?.totalValue, 330)
+        XCTAssertNotNil(summary.previousAveragePercent)
+    }
+
+    func testReportGradeBoundaries() {
+        XCTAssertEqual(evaluateReportGrade(95).letter, "A")
+        XCTAssertEqual(evaluateReportGrade(75).letter, "B+")
+        XCTAssertEqual(evaluateReportGrade(60).letter, "B")
+        XCTAssertEqual(evaluateReportGrade(40).letter, "C")
+        XCTAssertEqual(evaluateReportGrade(12).letter, "D")
+        XCTAssertEqual(evaluateReportGrade(0).letter, "-")
     }
 
     func testIndonesianDateFormattingMatchesExpectedStrings() throws {
         let date = try XCTUnwrap(MutabaahDate.date(fromKey: "2026-12-18"))
         XCTAssertEqual(MutabaahDate.formatFullIndonesianDate(date), "Jumat, 18 Desember 2026")
         XCTAssertEqual(MutabaahDate.formatShortWidgetDate(date), "Jum, 18 Des")
-
-        let start = try XCTUnwrap(MutabaahDate.date(fromKey: "2026-12-14"))
-        let end = try XCTUnwrap(MutabaahDate.date(fromKey: "2026-12-20"))
-        XCTAssertEqual(MutabaahDate.formatWeekRange(start: start, end: end), "14 Des – 20 Des 2026")
+        XCTAssertEqual(MutabaahDate.formatYearLabel(2026), "Tahun 2026")
     }
 }

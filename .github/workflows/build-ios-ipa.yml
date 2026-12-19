@@ -46,32 +46,56 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO
 
-      - name: Build unsigned Release iOS app
+      - name: Build WithWidget Release iOS app
         run: |
           xcodebuild build \
             -project MutabaahHarian.xcodeproj \
             -scheme MutabaahHarian \
             -configuration Release \
             -sdk iphoneos \
-            -derivedDataPath build \
+            -derivedDataPath build-widget \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY=""
 
-      - name: Package IPA with Widget Extension
+      - name: Build Sideload-safe Release iOS app (no App Group / no Widget)
         run: |
-          APP_PATH="build/Build/Products/Release-iphoneos/MutabaahHarian.app"
-          test -d "$APP_PATH"
-          test -d "$APP_PATH/PlugIns/MutabaahWidgetExtension.appex"
-          rm -rf Payload MutabaahHarian-iOS.ipa
-          mkdir -p Payload
-          cp -R "$APP_PATH" Payload/
-          zip -qry MutabaahHarian-iOS.ipa Payload
-          ls -lh MutabaahHarian-iOS.ipa
+          xcodebuild build \
+            -project MutabaahHarian.xcodeproj \
+            -scheme MutabaahHarianSideload \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build-sideload \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY=""
 
-      - name: Upload iOS IPA artifact
+      - name: Package both IPAs
+        run: |
+          WIDGET_APP="build-widget/Build/Products/Release-iphoneos/MutabaahHarian.app"
+          SIDELOAD_APP="build-sideload/Build/Products/Release-iphoneos/MutabaahHarian.app"
+          test -d "$WIDGET_APP"
+          test -d "$WIDGET_APP/PlugIns/MutabaahWidgetExtension.appex"
+          test -d "$SIDELOAD_APP"
+          test ! -d "$SIDELOAD_APP/PlugIns"
+
+          rm -rf Payload MutabaahHarian-v2.0-iOS-WithWidget.ipa MutabaahHarian-v2.0-iOS-Sideload.ipa
+
+          mkdir -p Payload
+          cp -R "$WIDGET_APP" Payload/
+          zip -qry MutabaahHarian-v2.0-iOS-WithWidget.ipa Payload
+
+          rm -rf Payload
+          mkdir -p Payload
+          cp -R "$SIDELOAD_APP" Payload/
+          zip -qry MutabaahHarian-v2.0-iOS-Sideload.ipa Payload
+
+          rm -rf Payload
+          ls -lh MutabaahHarian-v2.0-iOS-*.ipa
+
+      - name: Upload iOS IPA artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: MutabaahHarian-iOS-IPA
-          path: MutabaahHarian-iOS.ipa
+          name: MutabaahHarian-v2.0-iOS-IPAs
+          path: MutabaahHarian-v2.0-iOS-*.ipa
           if-no-files-found: error
