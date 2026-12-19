@@ -398,94 +398,10 @@ struct YearlyMonthlyBarChartCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Grafik 12 Bulan")
-                        .font(.system(size: 16, weight: .bold))
-                        .foregroundStyle(MutabaahPalette.inkPrimary)
-                    Text("Ketuk bulan untuk membuka rapot bulanan")
-                        .font(.system(size: 12))
-                        .foregroundStyle(MutabaahPalette.inkMuted)
-                }
-                Spacer()
-                Text("Avg \(averagePercent)%")
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundStyle(MutabaahPalette.goldAccent)
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 4)
-                    .background(MutabaahPalette.goldAccent.opacity(0.16), in: Capsule())
-            }
-
-            HStack(spacing: 3) {
-                ForEach(buckets) { b in
-                    Text(b.isFuture ? "" : "\(b.averagePercent)")
-                        .font(.system(size: 9, weight: b.yearMonth == currentYearMonth ? .heavy : .medium))
-                        .foregroundStyle(b.yearMonth == currentYearMonth ? MutabaahPalette.emeraldPrimary : MutabaahPalette.inkMuted)
-                        .frame(maxWidth: .infinity)
-                }
-            }
-
-            ZStack {
-                GeometryReader { geo in
-                    Path { p in
-                        for level in [CGFloat(0), 0.5, 1.0] {
-                            let y = geo.size.height * (1 - level)
-                            p.move(to: CGPoint(x: 0, y: y))
-                            p.addLine(to: CGPoint(x: geo.size.width, y: y))
-                        }
-                    }
-                    .stroke(MutabaahPalette.outlineSoft.opacity(0.65), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
-
-                    if averagePercent > 0 {
-                        let avgY = geo.size.height * CGFloat(1.0 - Double(averagePercent) / 100.0)
-                        Path { p in
-                            p.move(to: CGPoint(x: 0, y: avgY))
-                            p.addLine(to: CGPoint(x: geo.size.width, y: avgY))
-                        }
-                        .stroke(MutabaahPalette.goldAccent.opacity(0.9), style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
-                    }
-                }
-
-                HStack(alignment: .bottom, spacing: 3) {
-                    ForEach(buckets) { b in
-                        let col: Color = b.isFuture ? MutabaahPalette.mutedSurface
-                            : b.averagePercent >= 85 ? MutabaahPalette.emeraldPrimary
-                            : b.averagePercent >= 60 ? MutabaahPalette.emeraldPrimary.opacity(0.72)
-                            : b.averagePercent > 0 ? MutabaahPalette.goldAccent
-                            : MutabaahPalette.mutedSurface
-                        let frac = b.isFuture ? 0.0 : max(Double(b.averagePercent) / 100.0, b.averagePercent > 0 ? 0.06 : 0.03)
-                        Button {
-                            if !b.isFuture { onMonthClick(b.yearMonth) }
-                        } label: {
-                            GeometryReader { geo in
-                                ZStack(alignment: .bottom) {
-                                    RoundedRectangle(cornerRadius: 5)
-                                        .fill(MutabaahPalette.mutedSurface.opacity(0.45))
-                                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                                    if !b.isFuture {
-                                        RoundedRectangle(cornerRadius: 5)
-                                            .fill(col)
-                                            .frame(maxWidth: .infinity, height: max(3, geo.size.height * frac))
-                                    }
-                                }
-                            }
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(b.isFuture)
-                    }
-                }
-            }
-            .frame(height: 112)
-
-            HStack(spacing: 3) {
-                ForEach(buckets) { b in
-                    let isCur = b.yearMonth == currentYearMonth
-                    Text(MutabaahDate.monthShortName(b.yearMonth.month))
-                        .font(.system(size: 9, weight: isCur ? .heavy : .medium))
-                        .foregroundStyle(isCur ? MutabaahPalette.emeraldPrimary : (b.isFuture ? MutabaahPalette.inkMuted.opacity(0.5) : MutabaahPalette.inkPrimary))
-                        .frame(maxWidth: .infinity)
-                }
-            }
+            headerRow
+            valueLabelsRow
+            chartPlotArea
+            monthLabelsRow
         }
         .padding(16)
         .background(MutabaahPalette.cardBg, in: RoundedRectangle(cornerRadius: 20))
@@ -493,6 +409,131 @@ struct YearlyMonthlyBarChartCard: View {
             RoundedRectangle(cornerRadius: 20)
                 .stroke(MutabaahPalette.outlineSoft.opacity(0.8), lineWidth: 1)
         )
+    }
+
+    private var headerRow: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Grafik 12 Bulan")
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundStyle(MutabaahPalette.inkPrimary)
+                Text("Ketuk bulan untuk membuka rapot bulanan")
+                    .font(.system(size: 12))
+                    .foregroundStyle(MutabaahPalette.inkMuted)
+            }
+            Spacer()
+            Text("Avg \(averagePercent)%")
+                .font(.system(size: 11, weight: .bold))
+                .foregroundStyle(MutabaahPalette.goldAccent)
+                .padding(.horizontal, 9)
+                .padding(.vertical, 4)
+                .background(MutabaahPalette.goldAccent.opacity(0.16), in: Capsule())
+        }
+    }
+
+    private var valueLabelsRow: some View {
+        HStack(spacing: 3) {
+            ForEach(buckets) { b in
+                let isCurrent = b.yearMonth == currentYearMonth
+                Text(b.isFuture ? "" : "\(b.averagePercent)")
+                    .font(.system(size: 9, weight: isCurrent ? .heavy : .medium))
+                    .foregroundStyle(isCurrent ? MutabaahPalette.emeraldPrimary : MutabaahPalette.inkMuted)
+                    .frame(maxWidth: .infinity)
+            }
+        }
+    }
+
+    private var chartPlotArea: some View {
+        ZStack {
+            gridLinesOverlay
+            barsRow
+        }
+        .frame(height: 112)
+    }
+
+    private var gridLinesOverlay: some View {
+        GeometryReader { geo in
+            Path { p in
+                for level in [CGFloat(0), 0.5, 1.0] {
+                    let y = geo.size.height * (1 - level)
+                    p.move(to: CGPoint(x: 0, y: y))
+                    p.addLine(to: CGPoint(x: geo.size.width, y: y))
+                }
+            }
+            .stroke(MutabaahPalette.outlineSoft.opacity(0.65), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+
+            if averagePercent > 0 {
+                let avgY = geo.size.height * CGFloat(1.0 - Double(averagePercent) / 100.0)
+                Path { p in
+                    p.move(to: CGPoint(x: 0, y: avgY))
+                    p.addLine(to: CGPoint(x: geo.size.width, y: avgY))
+                }
+                .stroke(MutabaahPalette.goldAccent.opacity(0.9), style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
+            }
+        }
+    }
+
+    private var barsRow: some View {
+        HStack(alignment: .bottom, spacing: 3) {
+            ForEach(buckets) { bucket in
+                YearlyBarCell(bucket: bucket) {
+                    onMonthClick(bucket.yearMonth)
+                }
+            }
+        }
+    }
+
+    private var monthLabelsRow: some View {
+        HStack(spacing: 3) {
+            ForEach(buckets) { b in
+                let isCur = b.yearMonth == currentYearMonth
+                let labelColor: Color = isCur ? MutabaahPalette.emeraldPrimary : (b.isFuture ? MutabaahPalette.inkMuted.opacity(0.5) : MutabaahPalette.inkPrimary)
+                Text(MutabaahDate.monthShortName(b.yearMonth.month))
+                    .font(.system(size: 9, weight: isCur ? .heavy : .medium))
+                    .foregroundStyle(labelColor)
+                    .frame(maxWidth: .infinity)
+            }
+        }
+    }
+}
+
+private struct YearlyBarCell: View {
+    let bucket: MonthlyBucket
+    let onTap: () -> Void
+
+    private var barColor: Color {
+        if bucket.isFuture { return MutabaahPalette.mutedSurface }
+        if bucket.averagePercent >= 85 { return MutabaahPalette.emeraldPrimary }
+        if bucket.averagePercent >= 60 { return MutabaahPalette.emeraldPrimary.opacity(0.72) }
+        if bucket.averagePercent > 0 { return MutabaahPalette.goldAccent }
+        return MutabaahPalette.mutedSurface
+    }
+
+    private var barFraction: Double {
+        if bucket.isFuture { return 0.0 }
+        let raw = Double(bucket.averagePercent) / 100.0
+        return max(raw, bucket.averagePercent > 0 ? 0.06 : 0.03)
+    }
+
+    var body: some View {
+        Button(action: {
+            if !bucket.isFuture { onTap() }
+        }) {
+            GeometryReader { geo in
+                ZStack(alignment: .bottom) {
+                    RoundedRectangle(cornerRadius: 5)
+                        .fill(MutabaahPalette.mutedSurface.opacity(0.45))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    if !bucket.isFuture {
+                        RoundedRectangle(cornerRadius: 5)
+                            .fill(barColor)
+                            .frame(maxWidth: .infinity, height: max(3, geo.size.height * barFraction))
+                    }
+                }
+            }
+        }
+        .buttonStyle(.plain)
+        .disabled(bucket.isFuture)
     }
 }
 
